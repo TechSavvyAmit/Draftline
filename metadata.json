@@ -1,0 +1,6 @@
+{
+  "name": "Draftline Studio",
+  "description": "An architectural diagramming and whiteboarding studio with clean vector and hand-drawn rendering, magnetic connectors, rich isolated shape text, Mermaid import, and presentation mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

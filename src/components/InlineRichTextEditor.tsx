@@ -1,15 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bold,
+  Check,
   Code2,
   Highlighter,
   Italic,
   List,
   ListOrdered,
   Strikethrough,
+  Trash2,
   Underline,
 } from 'lucide-react';
 import { useStudio } from '../store/useStudioStore';
+import {
+  applyERColumnsUpdate,
+  cycleKeyBadge,
+  deleteERColumnFromElement,
+  ER_HEADER_HEIGHT,
+  ER_ROW_HEIGHT,
+  updateERColumnInElement,
+} from '../utils/erTable';
 import { getConnectorMidpoint } from '../utils/geometry';
 import { normalizeColorHex, resolveAdaptiveFill, resolveAdaptiveTextColor } from '../utils/palettes';
 import {
@@ -20,10 +30,17 @@ import {
 } from '../utils/richText';
 
 export const InlineRichTextEditor: React.FC = () => {
-  const { activeBoard, editingId, setEditingId, updateElementById, isDark } = useStudio();
+  const { activeBoard, editingId, setEditingId, erEditTarget, updateElementById, isDark } = useStudio();
   const editorRef = useRef<HTMLDivElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const typeInputRef = useRef<HTMLInputElement>(null);
+  const constraintInputRef = useRef<HTMLInputElement>(null);
   const [connectorDraft, setConnectorDraft] = useState('');
   const [tableTitleDraft, setTableTitleDraft] = useState('');
+  const [rowKeyDraft, setRowKeyDraft] = useState<'PK' | 'FK' | ''>('');
+  const [rowNameDraft, setRowNameDraft] = useState('');
+  const [rowTypeDraft, setRowTypeDraft] = useState('');
+  const [rowConstraintDraft, setRowConstraintDraft] = useState('');
 
   const el = activeBoard.elements.find((e) => e.id === editingId) || null;
   const elementsMap = new Map(activeBoard.elements.map((e) => [e.id, e]));
@@ -33,7 +50,29 @@ export const InlineRichTextEditor: React.FC = () => {
     if (el.kind === 'connector') {
       setConnectorDraft(paragraphsToPlainText(el.paragraphs));
     } else if (el.kind === 'er_table') {
-      setTableTitleDraft(el.tableTitle || el.name);
+      if (erEditTarget?.kind === 'row') {
+        const col = (el.columns || [])[erEditTarget.rowIndex];
+        if (col) {
+          setRowKeyDraft(col.key || '');
+          setRowNameDraft(col.name || '');
+          setRowTypeDraft(col.type || '');
+          setRowConstraintDraft(col.constraint || '');
+          setTimeout(() => {
+            if (erEditTarget.cell === 'type') {
+              typeInputRef.current?.focus();
+              typeInputRef.current?.select();
+            } else if (erEditTarget.cell === 'constraint') {
+              constraintInputRef.current?.focus();
+              constraintInputRef.current?.select();
+            } else {
+              nameInputRef.current?.focus();
+              nameInputRef.current?.select();
+            }
+          }, 10);
+        }
+      } else {
+        setTableTitleDraft(el.tableTitle || el.name);
+      }
     } else if (editorRef.current) {
       editorRef.current.innerHTML = paragraphsToHtml(el.paragraphs);
       editorRef.current.focus();
@@ -47,7 +86,7 @@ export const InlineRichTextEditor: React.FC = () => {
         sel.addRange(range);
       }
     }
-  }, [editingId]);
+  }, [editingId, erEditTarget]);
 
   if (!el) return null;
 
@@ -90,21 +129,134 @@ export const InlineRichTextEditor: React.FC = () => {
     );
   }
 
-  // ER Table quick title inline edit
+  // ER Table inline editing (Header title OR specific Row/Cell)
   if (el.kind === 'er_table') {
     const sx = el.x * vp.zoom + vp.panX;
     const sy = el.y * vp.zoom + vp.panY;
+
+    if (erEditTarget?.kind === 'row') {
+      const rowIdx = erEditTarget.rowIndex;
+      const rowY = sy + (ER_HEADER_HEIGHT + rowIdx * ER_ROW_HEIGHT) * vp.zoom;
+      const commitRow = (closeAfter = true) => {
+        updateElementById(el.id, (item) =>
+          updateERColumnInElement(item, rowIdx, {
+            key: rowKeyDraft,
+            name: rowNameDraft.trim() || 'field',
+            type: rowTypeDraft.trim() || 'text',
+            constraint: rowConstraintDraft.trim(),
+          })
+        );
+        if (closeAfter) setEditingId(null);
+      };
+
+      const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitRow(true);
+        } else if (e.key === 'Escape') {
+          e.stopPropagation();
+          setEditingId(null);
+        }
+      };
+
+      return (
+        <div
+          data-er-row-editor="true"
+          onMouseDown={(e) => e.stopPropagation()}
+          onBlur={(e) => {
+            const next = e.relatedTarget as HTMLElement | null;
+            if (next && next.closest('[data-er-row-editor="true"]')) return;
+            commitRow(true);
+          }}
+          style={{
+            left: `${sx}px`,
+            top: `${rowY - 4}px`,
+            minWidth: `${Math.max(330, el.width * vp.zoom)}px`,
+          }}
+          className="absolute z-40 flex items-center gap-1 rounded-lg border-2 border-teal-600 bg-white px-1.5 py-1 shadow-lg dark:bg-[#161B26]"
+        >
+          <button
+            type="button"
+            aria-label="Toggle row key badge"
+            title="Cycle Key Badge (None / PK / FK)"
+            onClick={() => setRowKeyDraft((k) => cycleKeyBadge(k))}
+            className={`font-mono-tech w-10 shrink-0 rounded px-1.5 py-1 text-[10px] font-bold transition-colors ${
+              rowKeyDraft === 'PK'
+                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                : rowKeyDraft === 'FK'
+                  ? 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
+                  : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+            }`}
+          >
+            {rowKeyDraft || 'None'}
+          </button>
+          <input
+            ref={nameInputRef}
+            type="text"
+            aria-label="Inline field name"
+            placeholder="field_name"
+            value={rowNameDraft}
+            onChange={(e) => setRowNameDraft(e.target.value)}
+            onKeyDown={handleKeyDown}
+            className="font-mono-tech min-w-0 flex-1 rounded border border-slate-200 bg-transparent px-1.5 py-0.5 text-xs font-medium text-slate-900 outline-none focus:border-teal-600 dark:border-slate-700 dark:text-slate-100"
+          />
+          <input
+            ref={typeInputRef}
+            type="text"
+            aria-label="Inline field type"
+            placeholder="type"
+            value={rowTypeDraft}
+            onChange={(e) => setRowTypeDraft(e.target.value)}
+            onKeyDown={handleKeyDown}
+            className="font-mono-tech w-20 rounded border border-slate-200 bg-transparent px-1.5 py-0.5 text-xs text-slate-700 outline-none focus:border-teal-600 dark:border-slate-700 dark:text-slate-300"
+          />
+          <input
+            ref={constraintInputRef}
+            type="text"
+            aria-label="Inline field constraint"
+            placeholder="constraint"
+            value={rowConstraintDraft}
+            onChange={(e) => setRowConstraintDraft(e.target.value)}
+            onKeyDown={handleKeyDown}
+            className="font-mono-tech w-22 rounded border border-slate-200 bg-transparent px-1.5 py-0.5 text-[11px] text-slate-600 outline-none focus:border-teal-600 dark:border-slate-700 dark:text-slate-300"
+          />
+          <button
+            type="button"
+            aria-label="Delete inline field"
+            title="Delete row"
+            onClick={() => {
+              updateElementById(el.id, (item) => deleteERColumnFromElement(item, rowIdx));
+              setEditingId(null);
+            }}
+            className="rounded p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Save row changes"
+            onClick={() => commitRow(true)}
+            className="rounded bg-teal-700 p-1 text-white hover:bg-teal-800"
+          >
+            <Check className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      );
+    }
+
     const commitTitle = () => {
-      updateElementById(el.id, (item) => ({
-        ...item,
-        tableTitle: tableTitleDraft.trim() || 'table',
-        name: tableTitleDraft.trim() || 'table',
-      }));
+      updateElementById(el.id, (item) =>
+        applyERColumnsUpdate(item, item.columns || [], tableTitleDraft.trim() || 'table')
+      );
       setEditingId(null);
     };
     return (
       <div
-        style={{ left: `${sx}px`, top: `${sy}px`, width: `${Math.max(180, el.width * vp.zoom)}px` }}
+        style={{
+          left: `${sx}px`,
+          top: `${sy}px`,
+          width: `${Math.max(190, el.width * vp.zoom)}px`,
+        }}
         className="absolute z-30"
       >
         <input
@@ -315,8 +467,8 @@ export const InlineRichTextEditor: React.FC = () => {
           left: `${screenX}px`,
           top: `${el.kind === 'frame' ? screenY - 14 : screenY}px`,
           width: `${Math.max(120, screenW)}px`,
-          minHeight: `${el.kind === 'frame' ? 28 : Math.max(36, screenH)}px`,
-          fontSize: `${Math.max(11, el.textStyle.fontSize * vp.zoom)}px`,
+          minHeight: `${el.kind === 'frame' ? 28 : Math.max(24, screenH)}px`,
+          fontSize: `${Math.max(6, el.textStyle.fontSize * vp.zoom)}px`,
           color: textColor,
           textAlign: el.textStyle.align,
           transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,

@@ -25,7 +25,8 @@ import {
   resolveAdaptiveStroke,
   resolveAdaptiveTextColor,
 } from '../utils/palettes';
-import { getCanvasFontString, layoutRichParagraphs } from '../utils/richText';
+import { ER_HEADER_HEIGHT, ER_ROW_HEIGHT } from '../utils/erTable';
+import { fitRichParagraphsToBox, getCanvasFontString } from '../utils/richText';
 
 // Cache Rough.js drawables so sketchy shapes render at 60fps without jitter
 const roughCache = new Map<string, { key: string; drawables: Drawable[] }>();
@@ -522,6 +523,7 @@ function drawSystemIconAccent(
   stroke: string,
   isDark: boolean
 ) {
+  if (el.width < 56 || el.height < 44) return;
   const accent = stroke === 'transparent' ? (isDark ? '#CBD5E1' : '#334155') : stroke;
   ctx.save();
   ctx.strokeStyle = hexWithAlpha(accent, 0.7);
@@ -738,11 +740,12 @@ function drawERTableElement(
 ) {
   const w = el.width;
   const h = el.height;
-  const headerH = 34;
-  const rowH = 26;
+  const headerH = ER_HEADER_HEIGHT;
+  const rowH = ER_ROW_HEIGHT;
   const radius = Math.min(10, el.containerStyle.cornerRadius || 8);
   const effectiveFill = fill === 'transparent' ? (isDark ? '#161B26' : '#FFFFFF') : fill;
   const headerColor = stroke === 'transparent' ? '#0F766E' : stroke;
+  const headerTextColor = resolveAdaptiveTextColor('#FFFFFF', headerColor, isDark);
 
   drawRoundedRectPath(ctx, 0, 0, w, h, radius);
   ctx.fillStyle = effectiveFill;
@@ -754,16 +757,16 @@ function drawERTableElement(
   ctx.fillRect(0, 0, w, headerH);
 
   ctx.shadowColor = 'transparent';
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = headerTextColor;
   ctx.font = '700 13px "JetBrains Mono", monospace';
   ctx.textBaseline = 'middle';
   const title = el.tableTitle || el.name || 'table';
-  ctx.fillText(title, 12, headerH / 2, w - 24);
+  ctx.fillText(title, 12, headerH / 2, Math.max(40, w - 24));
 
   const cols = el.columns || [];
   cols.forEach((col, idx) => {
     const y = headerH + idx * rowH;
-    if (y + rowH > h + 4) return;
+    if (y + 10 > h) return;
     if (idx > 0) {
       ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.08)';
       ctx.lineWidth = 1;
@@ -772,22 +775,64 @@ function drawERTableElement(
       ctx.lineTo(w, y);
       ctx.stroke();
     }
+
     let textX = 12;
     if (col.key) {
+      const badgeBg =
+        col.key === 'PK'
+          ? isDark
+            ? 'rgba(217,119,6,0.2)'
+            : 'rgba(217,119,6,0.14)'
+          : isDark
+            ? 'rgba(13,148,136,0.22)'
+            : 'rgba(13,148,136,0.14)';
+      ctx.fillStyle = badgeBg;
+      drawRoundedRectPath(ctx, textX - 2, y + 6, 22, 16, 4);
+      ctx.fill();
+
       ctx.fillStyle = col.key === 'PK' ? '#D97706' : '#0D9488';
       ctx.font = '700 10px "JetBrains Mono", monospace';
-      ctx.fillText(col.key, textX, y + rowH / 2);
+      ctx.fillText(col.key, textX + 2, y + rowH / 2 + 0.5);
       textX += 26;
     }
+
+    // Measure right-side type + optional constraint badge so field name never collides
+    ctx.font = '400 11px "JetBrains Mono", monospace';
+    const typeText = col.type || '';
+    const typeW = typeText ? Math.min(76, ctx.measureText(typeText).width) : 0;
+    const constraintText = col.constraint?.trim() || '';
+    let constraintW = 0;
+    if (constraintText) {
+      ctx.font = '600 9.5px "JetBrains Mono", monospace';
+      constraintW = Math.min(72, ctx.measureText(constraintText).width + 10);
+    }
+
+    const rightReserve = (typeW ? typeW + 14 : 12) + (constraintW ? constraintW + 8 : 0);
+    const maxNameW = Math.max(32, w - textX - rightReserve);
+
     ctx.fillStyle = isDark ? '#E2E8F0' : '#0F172A';
     ctx.font = '500 12px "JetBrains Mono", monospace';
-    ctx.fillText(col.name, textX, y + rowH / 2, w - textX - 74);
+    ctx.fillText(col.name || '', textX, y + rowH / 2, maxNameW);
 
-    ctx.fillStyle = isDark ? '#94A3B8' : '#64748B';
-    ctx.font = '400 11px "JetBrains Mono", monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(col.type, w - 12, y + rowH / 2, 68);
-    ctx.textAlign = 'left';
+    if (constraintText && w - textX - typeW > 70) {
+      const cx = w - 12 - (typeW ? typeW + 8 : 0) - constraintW;
+      ctx.fillStyle = isDark ? 'rgba(148,163,184,0.15)' : 'rgba(15,23,42,0.06)';
+      drawRoundedRectPath(ctx, cx, y + 6, constraintW, 16, 4);
+      ctx.fill();
+      ctx.fillStyle = isDark ? '#CBD5E1' : '#475569';
+      ctx.font = '600 9.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(constraintText, cx + constraintW / 2, y + rowH / 2 + 0.5, constraintW - 6);
+      ctx.textAlign = 'left';
+    }
+
+    if (typeText) {
+      ctx.fillStyle = isDark ? '#94A3B8' : '#64748B';
+      ctx.font = '400 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(typeText, w - 12, y + rowH / 2, 76);
+      ctx.textAlign = 'left';
+    }
   });
   ctx.restore();
 
@@ -1036,28 +1081,35 @@ function drawShapeRichText(
   const hasAnyText = el.paragraphs.some((p) => p.spans.some((s) => s.text.length > 0));
   if (!hasAnyText) return;
 
-  const padX = el.kind === 'diamond' ? el.width * 0.2 : el.kind === 'browser' ? 14 : 14;
+  const basePadX = el.kind === 'text' ? 4 : Math.min(14, Math.max(4, el.width * 0.1));
+  const padX = el.kind === 'diamond' ? Math.max(6, el.width * 0.18) : basePadX;
+  const basePadY = el.kind === 'text' ? 2 : Math.min(10, Math.max(3, el.height * 0.1));
   const padTop =
-    el.kind === 'browser'
-      ? 28
-      : el.kind === 'actor'
-        ? 74
-        : el.kind === 'database'
-          ? 24
-          : el.kind === 'sticky'
-            ? 14
-            : 10;
-  const padBottom = el.kind === 'document' ? 18 : 10;
+    el.kind === 'browser' && el.height >= 48
+      ? 26
+      : el.kind === 'actor' && el.height >= 90
+        ? 72
+        : el.kind === 'database' && el.height >= 48
+          ? Math.min(22, el.height * 0.22)
+          : basePadY;
+  const padBottom = el.kind === 'document' && el.height >= 48 ? Math.min(16, el.height * 0.18) : basePadY;
 
-  const contentW = Math.max(24, el.width - padX * 2);
-  const contentH = Math.max(20, el.height - padTop - padBottom);
+  const contentW = Math.max(10, el.width - padX * 2);
+  const contentH = Math.max(8, el.height - padTop - padBottom);
 
   const measureText = (text: string, font: string) => {
     ctx.font = font;
     return ctx.measureText(text).width;
   };
 
-  const { lines, totalHeight } = layoutRichParagraphs(el.paragraphs, el.textStyle, contentW, measureText);
+  const { lines, totalHeight, fittedFontSize } = fitRichParagraphsToBox(
+    el.paragraphs,
+    el.textStyle,
+    contentW,
+    contentH,
+    measureText,
+    5.5
+  );
   const baseTextColor = resolveAdaptiveTextColor(el.textStyle.textColor, effectiveFill, isDark);
 
   let startY = padTop;
@@ -1069,7 +1121,7 @@ function drawShapeRichText(
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(4, 4, el.width - 8, el.height - 8);
+  ctx.rect(2, 2, Math.max(0, el.width - 4), Math.max(0, el.height - 4));
   ctx.clip();
   ctx.textBaseline = 'middle';
 
@@ -1078,13 +1130,13 @@ function drawShapeRichText(
     const lineCenterY = cursorY + line.lineHeight / 2;
     let cursorX = padX;
     if (el.textStyle.align === 'center') {
-      cursorX = padX + (contentW - line.totalWidth) / 2;
+      cursorX = padX + Math.max(0, (contentW - line.totalWidth) / 2);
     } else if (el.textStyle.align === 'right') {
-      cursorX = padX + (contentW - line.totalWidth);
+      cursorX = padX + Math.max(0, contentW - line.totalWidth);
     }
 
     if (line.prefix) {
-      ctx.font = getCanvasFontString(el.textStyle.fontFamily, el.textStyle.fontSize, el.textStyle.bold);
+      ctx.font = getCanvasFontString(el.textStyle.fontFamily, fittedFontSize, el.textStyle.bold);
       ctx.fillStyle = baseTextColor;
       ctx.fillText(line.prefix, cursorX, lineCenterY);
       cursorX += line.prefixWidth;
@@ -1098,7 +1150,7 @@ function drawShapeRichText(
       const strike = span.strikethrough ?? el.textStyle.strikethrough;
       const font = getCanvasFontString(
         el.textStyle.fontFamily,
-        el.textStyle.fontSize,
+        fittedFontSize,
         bold,
         italic,
         span.code
@@ -1120,9 +1172,9 @@ function drawShapeRichText(
         drawRoundedRectPath(
           ctx,
           cursorX,
-          lineCenterY - el.textStyle.fontSize * 0.62,
+          lineCenterY - fittedFontSize * 0.62,
           run.width,
-          el.textStyle.fontSize * 1.24,
+          fittedFontSize * 1.24,
           span.code ? 4 : 2
         );
         ctx.fill();
@@ -1132,20 +1184,20 @@ function drawShapeRichText(
         ? resolveAdaptiveTextColor(span.color, bg || effectiveFill, isDark)
         : baseTextColor;
       ctx.fillStyle = spanColor;
-      const textOffset = span.code ? 4 : 0;
+      const textOffset = span.code ? 3 : 0;
       ctx.fillText(run.text, cursorX + textOffset, lineCenterY);
 
       if (underline) {
         ctx.strokeStyle = spanColor;
-        ctx.lineWidth = Math.max(1, el.textStyle.fontSize * 0.07);
+        ctx.lineWidth = Math.max(0.8, fittedFontSize * 0.07);
         ctx.beginPath();
-        ctx.moveTo(cursorX, lineCenterY + el.textStyle.fontSize * 0.45);
-        ctx.lineTo(cursorX + run.width, lineCenterY + el.textStyle.fontSize * 0.45);
+        ctx.moveTo(cursorX, lineCenterY + fittedFontSize * 0.45);
+        ctx.lineTo(cursorX + run.width, lineCenterY + fittedFontSize * 0.45);
         ctx.stroke();
       }
       if (strike) {
         ctx.strokeStyle = spanColor;
-        ctx.lineWidth = Math.max(1, el.textStyle.fontSize * 0.07);
+        ctx.lineWidth = Math.max(0.8, fittedFontSize * 0.07);
         ctx.beginPath();
         ctx.moveTo(cursorX, lineCenterY);
         ctx.lineTo(cursorX + run.width, lineCenterY);

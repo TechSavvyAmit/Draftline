@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  fitRichParagraphsToBox,
   layoutRichParagraphs,
   paragraphsToHtml,
   paragraphsToPlainText,
@@ -35,6 +36,23 @@ test('layoutRichParagraphs wraps long text within container width', () => {
   assert.ok(layout.lines.length >= 2);
   for (const line of layout.lines) {
     assert.ok(line.totalWidth <= 145);
+  }
+});
+
+test('fitRichParagraphsToBox preserves fontSize in roomy boxes and scales down in shrunk boxes', () => {
+  const paras = plainTextToParagraphs('Core Order Service');
+  const style = createDefaultTextStyle({ fontSize: 16 });
+
+  const roomy = fitRichParagraphsToBox(paras, style, 220, 90);
+  assert.equal(roomy.fittedFontSize, 16);
+  assert.ok(roomy.totalHeight <= 90.5);
+
+  const shrunk = fitRichParagraphsToBox(paras, style, 56, 30);
+  assert.ok(shrunk.fittedFontSize < 16);
+  assert.ok(shrunk.fittedFontSize >= 5.5);
+  assert.ok(shrunk.totalHeight <= 30.5);
+  for (const line of shrunk.lines) {
+    assert.ok(line.totalWidth <= 57);
   }
 });
 

@@ -13,7 +13,8 @@ import {
   resolveAdaptiveStroke,
   resolveAdaptiveTextColor,
 } from './palettes';
-import { layoutRichParagraphs } from './richText';
+import { ER_HEADER_HEIGHT, ER_ROW_HEIGHT } from './erTable';
+import { fitRichParagraphsToBox } from './richText';
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -219,26 +220,35 @@ export function exportAsSvg(
     }
 
     if (el.kind === 'er_table') {
+      const headerColor = stroke === 'transparent' ? '#0F766E' : stroke;
+      const headerTextColor = resolveAdaptiveTextColor('#FFFFFF', headerColor, isDark);
       parts.push(
-        `<rect x="${el.x}" y="${el.y}" width="${el.width}" height="34" rx="6" fill="${stroke}" />`
+        `<rect x="${el.x}" y="${el.y}" width="${el.width}" height="${ER_HEADER_HEIGHT}" rx="6" fill="${headerColor}" />`
       );
       parts.push(
-        `<text x="${el.x + 12}" y="${el.y + 21}" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="#FFFFFF">${escapeXml(el.tableTitle || el.name)}</text>`
+        `<text x="${el.x + 12}" y="${el.y + 21}" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="${headerTextColor}">${escapeXml(el.tableTitle || el.name)}</text>`
       );
       (el.columns || []).forEach((col, i) => {
-        const ry = el.y + 52 + i * 26;
+        const ry = el.y + ER_HEADER_HEIGHT + i * ER_ROW_HEIGHT + 18;
+        const rightTag = [col.constraint?.trim(), col.type].filter(Boolean).join(' · ');
         parts.push(
           `<text x="${el.x + 12}" y="${ry}" font-family="JetBrains Mono, monospace" font-size="12" fill="${isDark ? '#E2E8F0' : '#0F172A'}">${col.key ? `[${col.key}] ` : ''}${escapeXml(col.name)}</text>`
         );
         parts.push(
-          `<text x="${el.x + el.width - 12}" y="${ry}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11" fill="${isDark ? '#94A3B8' : '#64748B'}">${escapeXml(col.type)}</text>`
+          `<text x="${el.x + el.width - 12}" y="${ry}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11" fill="${isDark ? '#94A3B8' : '#64748B'}">${escapeXml(rightTag)}</text>`
         );
       });
     } else {
-      const { lines } = layoutRichParagraphs(el.paragraphs, el.textStyle, Math.max(24, el.width - 28));
+      const padX = el.kind === 'text' ? 4 : Math.min(14, Math.max(4, el.width * 0.1));
+      const padY = el.kind === 'text' ? 2 : Math.min(10, Math.max(3, el.height * 0.1));
+      const { lines, totalHeight, fittedFontSize } = fitRichParagraphsToBox(
+        el.paragraphs,
+        el.textStyle,
+        Math.max(10, el.width - padX * 2),
+        Math.max(8, el.height - padY * 2)
+      );
       const baseColor = resolveAdaptiveTextColor(el.textStyle.textColor, fill, isDark);
-      const totalH = lines.length * Math.round(el.textStyle.fontSize * 1.38);
-      let ty = el.y + (el.height - totalH) / 2 + el.textStyle.fontSize;
+      let ty = el.y + (el.height - totalHeight) / 2 + fittedFontSize;
       if (el.kind === 'frame') ty = el.y - 6;
 
       for (const line of lines) {
@@ -250,10 +260,10 @@ export function exportAsSvg(
             el.textStyle.align === 'center'
               ? cx
               : el.textStyle.align === 'right'
-                ? el.x + el.width - 14
-                : el.x + 14;
+                ? el.x + el.width - padX
+                : el.x + padX;
           parts.push(
-            `<text x="${tx}" y="${ty}" text-anchor="${anchor}" font-family="Plus Jakarta Sans, sans-serif" font-size="${el.textStyle.fontSize}" font-weight="${el.textStyle.bold ? 700 : 400}" fill="${baseColor}">${escapeXml(lineStr)}</text>`
+            `<text x="${tx}" y="${ty}" text-anchor="${anchor}" font-family="Plus Jakarta Sans, sans-serif" font-size="${fittedFontSize}" font-weight="${el.textStyle.bold ? 700 : 400}" fill="${baseColor}">${escapeXml(lineStr)}</text>`
           );
         }
         ty += line.lineHeight;

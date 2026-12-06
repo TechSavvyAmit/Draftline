@@ -38,7 +38,8 @@ export function getCanvasFontString(
 ): string {
   const weight = bold ? '700' : '400';
   const style = italic ? 'italic' : 'normal';
-  const size = code ? Math.max(10, Math.round(fontSize * 0.88)) : fontSize;
+  const rounded = Math.round(fontSize * 10) / 10;
+  const size = code ? Math.max(5.5, Math.round(rounded * 0.88 * 10) / 10) : rounded;
   const family = code
     ? '"JetBrains Mono", monospace'
     : fontFamily === 'mono'
@@ -66,7 +67,7 @@ export interface WrappedLine {
 export type TextMeasureFn = (text: string, font: string) => number;
 
 const fallbackMeasure: TextMeasureFn = (text, font) => {
-  const sizeMatch = font.match(/(\d+)px/);
+  const sizeMatch = font.match(/([\d.]+)px/);
   const px = sizeMatch ? Number(sizeMatch[1]) : 14;
   return text.length * px * 0.56;
 };
@@ -76,11 +77,12 @@ export function layoutRichParagraphs(
   textStyle: TextStyle,
   maxWidth: number,
   measureText: TextMeasureFn = fallbackMeasure
-): { lines: WrappedLine[]; totalHeight: number } {
-  const safeWidth = Math.max(24, maxWidth);
-  const lineHeight = Math.round(textStyle.fontSize * 1.38);
+): { lines: WrappedLine[]; totalHeight: number; hadMidWordSplit: boolean } {
+  const safeWidth = Math.max(10, maxWidth);
+  const lineHeight = Math.max(7, Math.round(textStyle.fontSize * 1.35 * 10) / 10);
   const lines: WrappedLine[] = [];
   let numberCounter = 0;
+  let hadMidWordSplit = false;
 
   for (const para of paragraphs) {
     if (para.listType === 'number') {
@@ -141,7 +143,7 @@ export function layoutRichParagraphs(
       });
       isFirstLineOfPara = false;
       currentRuns = [];
-      currentWidth = isFirstLineOfPara ? prefixWidth : prefix ? prefixWidth : 0;
+      currentWidth = 0;
     };
 
     for (const token of tokens) {
@@ -154,7 +156,7 @@ export function layoutRichParagraphs(
         effectiveItalic,
         token.span.code
       );
-      const tokenWidth = measureText(token.text, font) + (token.span.code ? 8 : 0);
+      const tokenWidth = measureText(token.text, font) + (token.span.code ? 6 : 0);
 
       // Avoid leading whitespace at start of wrapped line
       if (currentRuns.length === 0 && !isFirstLineOfPara && /^\s+$/.test(token.text)) {
@@ -170,6 +172,7 @@ export function layoutRichParagraphs(
 
       // If single word exceeds safeWidth, split character by character
       if (currentRuns.length === 0 && tokenWidth > safeWidth && !/^\s+$/.test(token.text)) {
+        hadMidWordSplit = true;
         let chunk = '';
         for (const ch of token.text) {
           const next = chunk + ch;
@@ -185,7 +188,7 @@ export function layoutRichParagraphs(
           }
         }
         if (chunk) {
-          const cw = measureText(chunk, font) + (token.span.code ? 8 : 0);
+          const cw = measureText(chunk, font) + (token.span.code ? 6 : 0);
           currentRuns.push({ text: chunk, width: cw, span: token.span });
           currentWidth += cw;
         }
@@ -204,6 +207,94 @@ export function layoutRichParagraphs(
   return {
     lines,
     totalHeight: Math.max(lineHeight, lines.length * lineHeight),
+    hadMidWordSplit,
+  };
+}
+
+/**
+ * Dynamically wraps and scales down text font size when a shape or text container
+ * shrinks below the dimensions needed at textStyle.fontSize, ensuring text stays
+ * neatly inside the box without overflowing.
+ */
+export function fitRichParagraphsToBox(
+  paragraphs: RichParagraph[],
+  textStyle: TextStyle,
+  maxWidth: number,
+  maxHeight: number,
+  measureText: TextMeasureFn = fallbackMeasure,
+  minFontSize = 5.5
+): { lines: WrappedLine[]; totalHeight: number; fittedFontSize: number } {
+  const safeW = Math.max(10, maxWidth);
+  const safeH = Math.max(8, maxHeight);
+  const baseSize = Math.max(minFontSize, textStyle.fontSize);
+
+  const initial = layoutRichParagraphs(paragraphs, { ...textStyle, fontSize: baseSize }, safeW, measureText);
+  if (
+    initial.totalHeight <= safeH + 0.5 &&
+    !initial.hadMidWordSplit &&
+    initial.lines.every((l) => l.totalWidth <= safeW + 1)
+  ) {
+    return {
+      lines: initial.lines,
+      totalHeight: initial.totalHeight,
+      fittedFontSize: baseSize,
+    };
+  }
+
+  // First try finding the largest size that fits BOTH vertically and without mid-word breaks
+  let lo = minFontSize;
+  let hi = baseSize;
+  let bestSize = minFontSize;
+  let bestLayout = layoutRichParagraphs(paragraphs, { ...textStyle, fontSize: minFontSize }, safeW, measureText);
+  let foundCleanFit =
+    bestLayout.totalHeight <= safeH + 0.5 &&
+    !bestLayout.hadMidWordSplit &&
+    bestLayout.lines.every((l) => l.totalWidth <= safeW + 1);
+
+  for (let i = 0; i < 10; i++) {
+    const mid = Math.round(((lo + hi) / 2) * 10) / 10;
+    const res = layoutRichParagraphs(paragraphs, { ...textStyle, fontSize: mid }, safeW, measureText);
+    const fitsVert = res.totalHeight <= safeH + 0.5;
+    const fitsHoriz = res.lines.every((l) => l.totalWidth <= safeW + 1);
+    if (fitsVert && fitsHoriz && !res.hadMidWordSplit) {
+      bestSize = mid;
+      bestLayout = res;
+      foundCleanFit = true;
+      lo = mid + 0.2;
+    } else {
+      hi = mid - 0.2;
+    }
+    if (hi - lo < 0.3) break;
+  }
+
+  if (foundCleanFit) {
+    return {
+      lines: bestLayout.lines,
+      totalHeight: bestLayout.totalHeight,
+      fittedFontSize: bestSize,
+    };
+  }
+
+  // Fallback for ultra-narrow shapes where a long token must break: fit vertically at largest readable size
+  lo = minFontSize;
+  hi = baseSize;
+  for (let i = 0; i < 10; i++) {
+    const mid = Math.round(((lo + hi) / 2) * 10) / 10;
+    const res = layoutRichParagraphs(paragraphs, { ...textStyle, fontSize: mid }, safeW, measureText);
+    if (res.totalHeight <= safeH + 0.5 && res.lines.every((l) => l.totalWidth <= safeW + 1)) {
+      bestSize = mid;
+      bestLayout = res;
+      lo = mid + 0.2;
+    } else {
+      hi = mid - 0.2;
+    }
+    if (hi - lo < 0.3) break;
+  }
+
+  return {
+    lines: bestLayout.lines,
+    totalHeight: bestLayout.totalHeight,
+    fittedFontSize: bestSize,
   };
 }
 

@@ -169,8 +169,8 @@ export function createStarterSystemArchitecture(): DiagramElement[] {
   });
 
   const erUsers = createShapeElement('er_table', 355, 355, {
-    width: 205,
-    height: 150,
+    width: 215,
+    height: 156,
     tableTitle: 'orders',
     columns: [
       { id: generateId('c'), name: 'id', type: 'uuid', key: 'PK' },

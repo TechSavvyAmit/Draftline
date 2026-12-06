@@ -16,6 +16,7 @@ import {
   createShapeElement,
   generateId,
 } from '../utils/elementFactory';
+import { hitTestERTableRegion } from '../utils/erTable';
 import {
   clampViewportToBounds,
   computeSmartGuidesAndSnap,
@@ -27,8 +28,10 @@ import {
   rotatePoint,
   snapValue,
 } from '../utils/geometry';
+import { layoutRichParagraphs } from '../utils/richText';
 import { BottomHud } from './BottomHud';
 import { ContextualFloatingBar } from './ContextualFloatingBar';
+import { ERTableOverlay } from './ERTableOverlay';
 import { InlineRichTextEditor } from './InlineRichTextEditor';
 import { QuickCreateHandles } from './QuickCreateHandles';
 
@@ -48,6 +51,8 @@ type InteractionState =
       handle: ResizeHandle;
       elementId: string;
       initialBox: { x: number; y: number; width: number; height: number };
+      initialFontSize: number;
+      initialKind: ShapeKind;
       startWorld: Point;
     }
   | {
@@ -100,6 +105,7 @@ export const CanvasWorkspace: React.FC = () => {
     setSelectedIds,
     editingId,
     setEditingId,
+    setEREditTarget,
     commitElements,
     setViewport,
     templatesOpen,
@@ -114,6 +120,7 @@ export const CanvasWorkspace: React.FC = () => {
   const [canvasSize, setCanvasSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const [cursorWorld, setCursorWorld] = useState<Point>({ x: 0, y: 0 });
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [hoveredERRow, setHoveredERRow] = useState<{ elementId: string; rowIndex: number } | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
 
   const interactionRef = useRef<InteractionState>({ type: 'none' });
@@ -482,6 +489,8 @@ export const CanvasWorkspace: React.FC = () => {
             handle,
             elementId: single.id,
             initialBox: { x: single.x, y: single.y, width: single.width, height: single.height },
+            initialFontSize: single.textStyle.fontSize,
+            initialKind: single.kind,
             startWorld: worldPt,
           };
           return;
@@ -574,6 +583,16 @@ export const CanvasWorkspace: React.FC = () => {
       }
       const hit = pickElementAtPoint(activeBoard.elements, worldPt, elementsMap);
       setHoveredId(hit ? hit.id : null);
+      if (hit && hit.kind === 'er_table') {
+        const erHit = hitTestERTableRegion(hit, worldPt);
+        if (erHit?.kind === 'row') {
+          setHoveredERRow({ elementId: hit.id, rowIndex: erHit.rowIndex });
+        } else {
+          setHoveredERRow(null);
+        }
+      } else {
+        setHoveredERRow(null);
+      }
       scheduleRender();
       return;
     }
@@ -737,32 +756,85 @@ export const CanvasWorkspace: React.FC = () => {
         dx = snapValue(dx, 20);
         dy = snapValue(dy, 20);
       }
+      const isER = state.initialKind === 'er_table';
+      const isText = state.initialKind === 'text';
+      const isCorner = state.handle.length === 2;
+      const minW = isER ? 140 : 16;
+      const minH = isER ? 68 : 14;
+
       let nx = box.x;
       let ny = box.y;
       let nw = box.width;
       let nh = box.height;
 
-      if (state.handle.includes('e')) nw = Math.max(28, box.width + dx);
-      if (state.handle.includes('s')) nh = Math.max(24, box.height + dy);
+      if (state.handle.includes('e')) nw = Math.max(minW, box.width + dx);
+      if (state.handle.includes('s')) nh = Math.max(minH, box.height + dy);
       if (state.handle.includes('w')) {
-        nw = Math.max(28, box.width - dx);
+        nw = Math.max(minW, box.width - dx);
         nx = box.x + (box.width - nw);
       }
       if (state.handle.includes('n')) {
-        nh = Math.max(24, box.height - dy);
+        nh = Math.max(minH, box.height - dy);
         ny = box.y + (box.height - nh);
       }
 
-      if (e.shiftKey && box.height > 0) {
-        const ratio = box.width / box.height;
-        nh = Math.max(24, nw / ratio);
+      let nextFontSize: number | null = null;
+      const lockRatio = (isText && isCorner) || e.shiftKey;
+      if (lockRatio && box.width > 0 && box.height > 0) {
+        const scaleX = nw / box.width;
+        const scaleY = nh / box.height;
+        const minScale = Math.max(minW / box.width, minH / box.height);
+        const rawScale =
+          Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY;
+        const scale = Math.max(minScale, rawScale);
+        nw = Math.max(minW, box.width * scale);
+        nh = Math.max(minH, box.height * scale);
+        nx = state.handle.includes('w') ? box.x + (box.width - nw) : box.x;
+        ny = state.handle.includes('n') ? box.y + (box.height - nh) : box.y;
+
+        if (isText && isCorner) {
+          nextFontSize = Math.max(
+            6,
+            Math.min(120, Math.round(state.initialFontSize * scale * 10) / 10)
+          );
+        }
       }
+
+      const measureCtx = canvasRef.current?.getContext('2d');
+      const measureFn = measureCtx
+        ? (text: string, font: string) => {
+            measureCtx.font = font;
+            return measureCtx.measureText(text).width;
+          }
+        : undefined;
 
       commitElements(
         (prev) =>
-          prev.map((el) =>
-            el.id === state.elementId ? { ...el, x: nx, y: ny, width: nw, height: nh } : el
-          ),
+          prev.map((el) => {
+            if (el.id !== state.elementId) return el;
+            if (nextFontSize !== null) {
+              return {
+                ...el,
+                x: nx,
+                y: ny,
+                width: nw,
+                height: nh,
+                textStyle: { ...el.textStyle, fontSize: nextFontSize },
+              };
+            }
+            // Side-handle horizontal resize on standalone Text reflows word-wrapping height cleanly
+            if (isText && (state.handle === 'e' || state.handle === 'w')) {
+              const wrapped = layoutRichParagraphs(
+                el.paragraphs,
+                el.textStyle,
+                Math.max(10, nw - 8),
+                measureFn
+              );
+              const reflowH = Math.max(minH, wrapped.totalHeight + 6);
+              return { ...el, x: nx, y: ny, width: nw, height: reflowH };
+            }
+            return { ...el, x: nx, y: ny, width: nw, height: nh };
+          }),
         false
       );
       return;
@@ -849,6 +921,12 @@ export const CanvasWorkspace: React.FC = () => {
     const hit = pickElementAtPoint(activeBoard.elements, worldPt, elementsMap);
     if (hit && !hit.locked && hit.kind !== 'pen' && hit.kind !== 'image') {
       setSelectedIds([hit.id]);
+      if (hit.kind === 'er_table') {
+        const region = hitTestERTableRegion(hit, worldPt) || { kind: 'header' };
+        setEREditTarget(region);
+      } else {
+        setEREditTarget(null);
+      }
       setEditingId(hit.id);
       return;
     }
@@ -857,6 +935,7 @@ export const CanvasWorkspace: React.FC = () => {
       const txt = createShapeElement('text', worldPt.x, worldPt.y, { label: '' });
       commitElements((prev) => [...prev, txt]);
       setSelectedIds([txt.id]);
+      setEREditTarget(null);
       setEditingId(txt.id);
     }
   };
@@ -930,6 +1009,7 @@ export const CanvasWorkspace: React.FC = () => {
       />
 
       <QuickCreateHandles hoveredId={hoveredId} />
+      <ERTableOverlay hoveredId={hoveredId} hoveredERRow={hoveredERRow} />
       <ContextualFloatingBar />
       <InlineRichTextEditor />
       <BottomHud cursorWorld={cursorWorld} canvasSize={canvasSize} />

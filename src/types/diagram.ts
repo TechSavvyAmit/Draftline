@@ -77,7 +77,12 @@ export interface ERColumn {
   name: string;
   type: string;
   key?: 'PK' | 'FK' | '';
+  constraint?: string;
 }
+
+export type EREditTarget =
+  | { kind: 'header' }
+  | { kind: 'row'; rowIndex: number; cell: 'key' | 'name' | 'type' | 'constraint' };
 
 export interface ContainerStyle {
   fillColor: string;

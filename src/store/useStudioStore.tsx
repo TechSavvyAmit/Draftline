@@ -4,6 +4,7 @@ import {
   Board,
   ContainerStyle,
   DiagramElement,
+  EREditTarget,
   RenderMode,
   ShapeKind,
   TextStyle,
@@ -89,6 +90,8 @@ interface StudioContextValue {
   setSelectedIds: (ids: string[] | Set<string>) => void;
   editingId: string | null;
   setEditingId: (id: string | null) => void;
+  erEditTarget: EREditTarget | null;
+  setEREditTarget: (target: EREditTarget | null) => void;
   // History
   canUndo: boolean;
   canRedo: boolean;
@@ -156,7 +159,13 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const [tool, setTool] = useState<ToolType>('select');
   const [selectedIds, setSelectedIdsState] = useState<Set<string>>(new Set());
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingIdState] = useState<string | null>(null);
+  const [erEditTarget, setEREditTarget] = useState<EREditTarget | null>(null);
+
+  const setEditingId = useCallback((id: string | null) => {
+    setEditingIdState(id);
+    if (!id) setEREditTarget(null);
+  }, []);
 
   const [shapeDrawerOpen, setShapeDrawerOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -685,6 +694,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setSelectedIds,
     editingId,
     setEditingId,
+    erEditTarget,
+    setEREditTarget,
     canUndo,
     canRedo,
     undo,

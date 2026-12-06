@@ -159,7 +159,7 @@ export function createShapeElement(
     browser: { w: 220, h: 148 },
     mobile: { w: 120, h: 196 },
     actor: { w: 100, h: 120 },
-    er_table: { w: 230, h: 166 },
+    er_table: { w: 230, h: 128 },
     mindmap_node: { w: 166, h: 62 },
   };
 

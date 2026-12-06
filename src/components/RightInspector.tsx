@@ -43,7 +43,13 @@ import {
   FontFamilyChoice,
   StrokeDash,
 } from '../types/diagram';
-import { generateId } from '../utils/elementFactory';
+import {
+  addERColumnToElement,
+  applyERColumnsUpdate,
+  deleteERColumnFromElement,
+  moveERColumnInElement,
+  updateERColumnInElement,
+} from '../utils/erTable';
 import {
   QUICK_COLOR_SWATCHES,
   STROKE_COLOR_SWATCHES,
@@ -94,15 +100,6 @@ export const RightInspector: React.FC = () => {
       </button>
     );
   }
-
-  const updateERColumns = (cols: ERColumn[]) => {
-    if (!primary) return;
-    updateElementById(primary.id, (el) => ({
-      ...el,
-      columns: cols,
-      height: Math.max(110, 44 + cols.length * 26),
-    }));
-  };
 
   return (
     <aside
@@ -662,82 +659,139 @@ export const RightInspector: React.FC = () => {
                     </h3>
                     <button
                       type="button"
+                      aria-label="Add field"
                       onClick={() =>
-                        updateERColumns([
-                          ...(primary.columns || []),
-                          { id: generateId('col'), name: 'new_col', type: 'text', key: '' },
-                        ])
+                        updateElementById(primary.id, (el) => addERColumnToElement(el).element)
                       }
                       className="flex items-center gap-1 rounded bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 hover:bg-teal-100 dark:bg-teal-950 dark:text-teal-300"
                     >
-                      <Plus className="h-3 w-3" /> Column
+                      <Plus className="h-3 w-3" /> Add Field
                     </button>
                   </div>
                   <input
                     type="text"
                     aria-label="Table name"
                     value={primary.tableTitle || ''}
-                    onChange={(e) =>
-                      updateElementById(primary.id, (el) => ({
-                        ...el,
-                        tableTitle: e.target.value,
-                        name: e.target.value || 'table',
-                      }))
-                    }
+                    onChange={(e) => {
+                      const nextTitle = e.target.value;
+                      updateElementById(primary.id, (el) =>
+                        applyERColumnsUpdate(el, el.columns || [], nextTitle)
+                      );
+                    }}
                     className="font-mono-tech w-full rounded-md border border-slate-200 bg-transparent px-2 py-1 text-xs font-semibold dark:border-slate-700"
                   />
-                  <div className="space-y-1.5">
-                    {(primary.columns || []).map((col, idx) => (
-                      <div key={col.id} className="flex items-center gap-1">
-                        <select
-                          aria-label={`Key badge for ${col.name}`}
-                          value={col.key || ''}
-                          onChange={(e) => {
-                            const next = [...(primary.columns || [])];
-                            next[idx] = { ...col, key: e.target.value as 'PK' | 'FK' | '' };
-                            updateERColumns(next);
-                          }}
-                          className="font-mono-tech w-12 rounded border border-slate-200 bg-transparent px-1 py-1 text-[10px] dark:border-slate-700"
+                  <div className="space-y-2">
+                    {(primary.columns || []).map((col, idx) => {
+                      const colCount = (primary.columns || []).length;
+                      return (
+                        <div
+                          key={col.id}
+                          className="space-y-1 rounded-lg border border-slate-200/80 bg-slate-50/60 p-1.5 dark:border-slate-800 dark:bg-slate-900/40"
                         >
-                          <option value="">-</option>
-                          <option value="PK">PK</option>
-                          <option value="FK">FK</option>
-                        </select>
-                        <input
-                          type="text"
-                          value={col.name}
-                          aria-label="Column name"
-                          onChange={(e) => {
-                            const next = [...(primary.columns || [])];
-                            next[idx] = { ...col, name: e.target.value };
-                            updateERColumns(next);
-                          }}
-                          className="font-mono-tech min-w-0 flex-1 rounded border border-slate-200 bg-transparent px-1.5 py-1 text-[11px] dark:border-slate-700"
-                        />
-                        <input
-                          type="text"
-                          value={col.type}
-                          aria-label="Column type"
-                          onChange={(e) => {
-                            const next = [...(primary.columns || [])];
-                            next[idx] = { ...col, type: e.target.value };
-                            updateERColumns(next);
-                          }}
-                          className="font-mono-tech w-16 rounded border border-slate-200 bg-transparent px-1.5 py-1 text-[11px] dark:border-slate-700"
-                        />
-                        <button
-                          type="button"
-                          aria-label={`Remove column ${col.name}`}
-                          onClick={() => {
-                            const next = (primary.columns || []).filter((c) => c.id !== col.id);
-                            updateERColumns(next);
-                          }}
-                          className="rounded p-1 text-slate-400 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ))}
+                          <div className="flex items-center gap-1">
+                            <select
+                              aria-label={`Key badge for ${col.name}`}
+                              value={col.key || ''}
+                              onChange={(e) => {
+                                const val = e.target.value as ERColumn['key'];
+                                updateElementById(primary.id, (el) =>
+                                  updateERColumnInElement(el, idx, { key: val })
+                                );
+                              }}
+                              className="font-mono-tech w-15 shrink-0 rounded border border-slate-200 bg-white px-1 py-1 text-[10px] font-semibold dark:border-slate-700 dark:bg-slate-900"
+                            >
+                              <option value="">None</option>
+                              <option value="PK">PK</option>
+                              <option value="FK">FK</option>
+                            </select>
+                            <input
+                              type="text"
+                              value={col.name}
+                              aria-label={`Field name ${idx + 1}`}
+                              placeholder="field_name"
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                updateElementById(primary.id, (el) =>
+                                  updateERColumnInElement(el, idx, { name: val })
+                                );
+                              }}
+                              className="font-mono-tech min-w-0 flex-1 rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                            />
+                            <input
+                              type="text"
+                              value={col.type}
+                              aria-label={`Data type ${idx + 1}`}
+                              placeholder="type"
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                updateElementById(primary.id, (el) =>
+                                  updateERColumnInElement(el, idx, { type: val })
+                                );
+                              }}
+                              className="font-mono-tech w-16 rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-1">
+                            <input
+                              type="text"
+                              value={col.constraint || ''}
+                              aria-label={`Constraint ${idx + 1}`}
+                              placeholder="Constraint (e.g. NOT NULL)"
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                updateElementById(primary.id, (el) =>
+                                  updateERColumnInElement(el, idx, { constraint: val })
+                                );
+                              }}
+                              className="font-mono-tech min-w-0 flex-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                            />
+                            <div className="flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                aria-label={`Move column ${col.name} up`}
+                                title="Move Up"
+                                onClick={() =>
+                                  updateElementById(primary.id, (el) =>
+                                    moveERColumnInElement(el, idx, -1)
+                                  )
+                                }
+                                className="rounded p-1 text-slate-500 hover:bg-slate-200/70 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800"
+                              >
+                                <ArrowUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === colCount - 1}
+                                aria-label={`Move column ${col.name} down`}
+                                title="Move Down"
+                                onClick={() =>
+                                  updateElementById(primary.id, (el) =>
+                                    moveERColumnInElement(el, idx, 1)
+                                  )
+                                }
+                                className="rounded p-1 text-slate-500 hover:bg-slate-200/70 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800"
+                              >
+                                <ArrowDown className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Remove column ${col.name}`}
+                                title="Delete Field"
+                                onClick={() =>
+                                  updateElementById(primary.id, (el) =>
+                                    deleteERColumnFromElement(el, idx)
+                                  )
+                                }
+                                className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -772,11 +826,12 @@ export const RightInspector: React.FC = () => {
                     <input
                       type="number"
                       aria-label="Font size"
-                      min={10}
-                      max={64}
+                      min={6}
+                      max={120}
+                      step={0.5}
                       value={primary.textStyle.fontSize}
                       onChange={(e) =>
-                        updateSelectedTextStyle({ fontSize: Math.max(10, Number(e.target.value)) })
+                        updateSelectedTextStyle({ fontSize: Math.max(6, Number(e.target.value)) })
                       }
                       className="font-mono-tech w-full bg-transparent text-right text-xs outline-none"
                     />

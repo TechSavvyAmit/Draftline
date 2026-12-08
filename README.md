@@ -2,178 +2,136 @@
 
 # 📐 Drafltine
 
-**An interactive, high-craft digital whiteboard and architectural diagramming studio built for visual thinking, system design, and structured data modeling.**
+**A fast, interactive digital whiteboard and diagramming tool for system design, flowcharts, and database modeling.**
 
 <p>
-  <img src="https://img.shields.io/badge/TypeScript-99.3%25-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/React-Frontend-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React" />
-  <img src="https://img.shields.io/badge/Vite-Bundler-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS-Styling-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/Bun-Runtime-000000?style=for-the-badge&logo=bun&logoColor=white" alt="Bun" />
+  <img src="https://img.shields.io/badge/TypeScript-99.3%25-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React" />
+  <img src="https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
+  <img src="https://img.shields.io/badge/Bun-000000?style=flat-square&logo=bun&logoColor=white" alt="Bun" />
 </p>
 
 <p>
-  <a href="#-key-features">Features</a> •
-  <a href="#-tech-stack">Tech Stack</a> •
-  <a href="#-getting-started">Getting Started</a> •
-  <a href="#-project-structure">Project Structure</a> •
-  <a href="#-roadmap">Roadmap</a> •
-  <a href="#-contributing">Contributing</a>
+  <a href="#features">Features</a> •
+  <a href="#tech-stack">Tech Stack</a> •
+  <a href="#running-locally">Running Locally</a> •
+  <a href="#roadmap">Roadmap</a> •
+  <a href="#contributing">Contributing</a>
 </p>
 
 > Inspired by Excalidraw—redesigned as a focused **Drafting Studio** with isolated per-shape rich text styling, structured ER schema cards, and smart content-aware navigation.
 
-<!-- Drag and drop a screenshot of Drafltine here or commit docs/preview.png and uncomment below -->
-<!-- <img src="./docs/preview.png" alt="Drafltine Preview" width="100%" /> -->
+<!-- Drag and drop a screenshot of Draftline Studio here or commit docs/preview.png and uncomment below -->
+<!-- <img src="./docs/preview.png" alt="Draftline Studio Preview" width="100%" /> -->
 
 </div>
 
+<!-- Drop a screenshot of your canvas in docs/preview.png and uncomment below -->
+<!-- ![Draftline Preview](./docs/preview.png) -->
+
+Draftline is inspired by Excalidraw, built to fix a few everyday whiteboarding frustrations—like text formatting bleeding across multiple boxes, awkward infinite-canvas scrolling when working on smaller diagrams, and missing native database schema cards.
+
 ---
 
-## ✨ Key Features
+## Features
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>🎨 Purpose-Built Studio Workspace</h3>
-      <ul>
-        <li><strong>Adaptive Light &amp; Dark Themes:</strong> Distraction-free architectural canvas with automatic stroke and text contrast adaptation.</li>
-        <li><strong>Dual Rendering Modes:</strong> Switch seamlessly between <strong>Clean Vector</strong> precision and <strong>Hand-Drawn Sketchy</strong> aesthetics.</li>
-        <li><strong>Multi-Board Organization:</strong> Manage multiple diagrams across boards with local persistence.</li>
-      </ul>
+      <h3>📝 Per-Shape Rich Text</h3>
+      <p>Format headings, body copy, colors, lists, and alignment inside a single shape without touching anything else on the board. Text wraps and scales cleanly to fit its container.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>📝 Isolated Rich Text Engine</h3>
-      <ul>
-        <li><strong>Strict Per-Shape Text Isolation:</strong> Format headings, body text, colors, alignment, and lists inside one box without affecting other elements.</li>
-        <li><strong>Dynamic Box Fitting:</strong> Powered by <code>fitRichParagraphsToBox</code> to automatically scale and wrap rich paragraphs inside shape bounds.</li>
-      </ul>
+      <h3>🗄️ Built-In ER Schema Cards</h3>
+      <p>Model database tables directly on the canvas with editable table names, columns, data types, and key constraints (<code>PK</code>, <code>FK</code>, <code>UQ</code>).</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🗄️ Structured ER Schema Cards</h3>
-      <ul>
-        <li><strong>Database Entity Modeling:</strong> Editable table titles, column names, and data types built directly onto the canvas.</li>
-        <li><strong>Constraint Badges:</strong> Dedicated <code>constraint</code> support (<code>PK</code>, <code>FK</code>, <code>UQ</code>, etc.) with adaptive theme colors and crisp table layout constants.</li>
-      </ul>
+      <h3>🧭 Content-Aware Navigation</h3>
+      <p>Stay focused on your diagram instead of getting lost in blank space. Smart bounded scrolling and zoom controls keep your work centered and easy to navigate.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>🧭 Smart Content-Aware Navigation</h3>
-      <ul>
-        <li><strong>Bounded Canvas Focus:</strong> Content-aware scrolling and zoom controls keep diagrams centered instead of losing work in empty space.</li>
-        <li><strong>Full Diagramming Toolkit:</strong> Rectangles, diamonds, ellipses, freehand ink, sticky notes, frames, connectors/arrows, and architecture shapes.</li>
-      </ul>
+      <h3>🎨 Vector, Sketchy & Themes</h3>
+      <p>Switch between crisp vector shapes and a hand-drawn look, toggle Light and Dark mode with automatic contrast updates, and keep multiple boards saved locally.</p>
     </td>
   </tr>
 </table>
 
----
-
-## 🛠️ Tech Stack
-
-| Layer | Technology | Purpose |
-| :--- | :--- | :--- |
-| **Language** | TypeScript (`99.3%`) | Strict type safety across canvas state, ER models, and rendering |
-| **UI Framework** | React | Modular studio workspace, toolbars, and interactive modals |
-| **Styling** | Tailwind CSS | Responsive utility-first design system and Light/Dark theming |
-| **Build Tool** | Vite | Fast HMR development server and optimized production bundling |
-| **Package Manager** | Bun (`bun.lock`) | Fast dependency installation and script execution |
+**Also included:** Rectangles, diamonds, ellipses, freehand drawing, sticky notes, frames, connectors/arrows, and architecture shapes.
 
 ---
 
-## 🚀 Getting Started
+## Tech Stack
 
-### Prerequisites
-
-- **[Bun](https://bun.sh/)** *(recommended, matching `bun.lock`)* or **[Node.js](https://nodejs.org/) v18+**
-
-### Quick Start
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/TechSavvyAmit/Draftline.git
-   cd Draftline
-   ```
-
-2. **Install dependencies**
-   ```bash
-   bun install
-   # Or with npm:
-   # npm install
-   ```
-
-3. **Set up environment variables** *(if applicable)*
-   ```bash
-   cp .env.example .env
-   ```
-   > [!NOTE]
-   > Inspect `.env.example` and `package.json` for any environment flags or custom script names required by your local setup.
-
-4. **Run the development server**
-   ```bash
-   bun run dev
-   # Or: npm run dev
-   ```
-
-5. **Create a production build**
-   ```bash
-   bun run build
-   # Or: npm run build
-   ```
+| | Technology |
+| :--- | :--- |
+| **Language** | TypeScript |
+| **UI** | React + Tailwind CSS |
+| **Build Tool** | Vite |
+| **Package Manager** | Bun (or npm) |
 
 ---
 
-## 📁 Project Structure
+## Running Locally
 
-<details open>
-<summary><strong>Click to expand / collapse repository layout</strong></summary>
+Make sure you have [Bun](https://bun.sh/) or [Node.js](https://nodejs.org/) (v18+) installed.
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/TechSavvyAmit/Draftline.git
+cd Draftline
+
+# 2. Install dependencies
+bun install        # or: npm install
+
+# 3. Start the dev server
+bun run dev        # or: npm run dev
+```
+
+To build for production:
+
+```bash
+bun run build      # or: npm run build
+```
+
+---
+
+## Project Layout
 
 ```text
 Draftline/
-├── src/                # Application source (components, canvas engine, state, types, utils)
-├── index.html          # Entry HTML template
-├── metadata.json       # App metadata configuration
-├── package.json        # Dependencies and scripts
-├── tsconfig.json       # TypeScript configuration and path aliases
-├── vite.config.ts      # Vite bundler configuration
-├── bun.lock            # Bun lockfile
-└── .env.example        # Environment variable template
+├── src/               # Components, canvas rendering, state, types, and helpers
+├── index.html         # App entry point
+├── package.json       # Scripts and dependencies
+├── tsconfig.json      # TypeScript config
+└── vite.config.ts     # Vite config
 ```
 
-</details>
+---
+
+## Roadmap
+
+- [x] Core canvas, multi-board storage, and light/dark themes
+- [x] Isolated per-shape rich text with automatic box fitting
+- [x] ER diagram table cards with column constraints
+- [ ] Keyboard shortcuts cheatsheet & onboarding guide
+- [ ] Starter architecture templates & expanded export presets
+- [ ] Real-time collaboration
 
 ---
 
-## 🗺️ Roadmap
+## Contributing
 
-- [x] Project scaffold with React, Vite, TypeScript, and Tailwind CSS
-- [x] ER diagram schema table cards with column `constraint` support and adaptive colors
-- [x] Dynamic rich-text box fitting (`fitRichParagraphsToBox`)
-- [ ] Keyboard shortcut reference & interactive onboarding tour
-- [ ] Expanded export presets & starter architecture templates
-- [ ] Real-time collaborative whiteboarding
+Pull requests and bug reports are welcome!
 
----
-
-## 🤝 Contributing
-
-Contributions, bug reports, and feature ideas are always welcome!
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feat/your-feature`)
-3. Commit your changes (`git commit -m "feat: add your feature"`)
-4. Push to your branch (`git push origin feat/your-feature`)
-5. Open a Pull Request
+1. Fork the repo and create a branch (`git checkout -b feat/my-feature`)
+2. Commit your changes (`git commit -m "feat: add my feature"`)
+3. Push to your branch and open a Pull Request
 
 ---
 
-## 📄 License
+## License
 
-Distributed under the **MIT License**. Add a `LICENSE` file to the repository if you intend to publish under MIT.
-
-<br/>
-
-<div align="center">
-  <sub>Built by <a href="https://github.com/TechSavvyAmit">@TechSavvyAmit</a> • Craft-first visual diagramming</sub>
-</div>
+MIT © [Amit](https://github.com/TechSavvyAmit)

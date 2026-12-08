@@ -553,6 +553,9 @@ export const RightInspector: React.FC = () => {
                   <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
                     Connector Routing & Flow
                   </h3>
+                  <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    Select a connector, then drag either endpoint handle onto a shape anchor to link or reconnect it.
+                  </p>
                   <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-900">
                     {(['straight', 'curved', 'orthogonal'] as ConnectorRouting[]).map((rt) => (
                       <button

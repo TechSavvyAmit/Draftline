@@ -138,15 +138,28 @@ export function renderStudioCanvas(
     if (target) {
       const sides: AnchorSide[] = ['top', 'right', 'bottom', 'left'];
       for (const s of sides) {
-        const pt = getAnchorPoint(target, s);
-        const active = s === overlay.snapAnchor.side;
+        for (const position of [0.2, 0.4, 0.6, 0.8]) {
+          const pt = getAnchorPoint(target, s, position);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 4.5 / viewport.zoom, 0, Math.PI * 2);
+          ctx.fillStyle = isDark ? '#1E293B' : '#FFFFFF';
+          ctx.fill();
+          ctx.lineWidth = 1.5 / viewport.zoom;
+          ctx.strokeStyle = '#0D9488';
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      {
+        const pt = overlay.snapAnchor.point;
         ctx.save();
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, active ? 7 / viewport.zoom : 4.5 / viewport.zoom, 0, Math.PI * 2);
-        ctx.fillStyle = active ? '#0D9488' : isDark ? '#1E293B' : '#FFFFFF';
+        ctx.arc(pt.x, pt.y, 7 / viewport.zoom, 0, Math.PI * 2);
+        ctx.fillStyle = '#0D9488';
         ctx.fill();
         ctx.lineWidth = 2 / viewport.zoom;
-        ctx.strokeStyle = '#0D9488';
+        ctx.strokeStyle = isDark ? '#CCFBF1' : '#FFFFFF';
         ctx.stroke();
         ctx.restore();
       }

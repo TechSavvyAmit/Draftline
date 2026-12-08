@@ -36,7 +36,7 @@ export const ExportModal: React.FC = () => {
     reader.onload = () => {
       try {
         const parsed = parseImportedJson(String(reader.result || ''));
-        loadElementsIntoActiveBoard(parsed.elements, true);
+        loadElementsIntoActiveBoard(parsed.elements, true, parsed.boardName);
         setImportError(null);
         setExportOpen(false);
         setTimeout(() => fitToContent(window.innerWidth, window.innerHeight), 40);
@@ -44,6 +44,7 @@ export const ExportModal: React.FC = () => {
         setImportError(err instanceof Error ? err.message : 'Failed to parse JSON file.');
       }
     };
+    reader.onerror = () => setImportError('Could not read the selected JSON file.');
     reader.readAsText(file);
     e.target.value = '';
   };

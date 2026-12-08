@@ -81,23 +81,24 @@ export function rotatePoint(px: number, py: number, cx: number, cy: number, angl
   };
 }
 
-export function getAnchorPoint(el: DiagramElement, side: AnchorSide): Point {
+export function getAnchorPoint(el: DiagramElement, side: AnchorSide, position = 0.5): Point {
   const cx = el.x + el.width / 2;
   const cy = el.y + el.height / 2;
+  const along = Math.max(0, Math.min(1, position));
   let px = cx;
   let py = cy;
   if (side === 'top') {
-    px = cx;
+    px = el.x + el.width * along;
     py = el.y;
   } else if (side === 'bottom') {
-    px = cx;
+    px = el.x + el.width * along;
     py = el.y + el.height;
   } else if (side === 'left') {
     px = el.x;
-    py = cy;
+    py = el.y + el.height * along;
   } else if (side === 'right') {
     px = el.x + el.width;
-    py = cy;
+    py = el.y + el.height * along;
   }
   return rotatePoint(px, py, cx, cy, el.rotation);
 }
@@ -107,25 +108,47 @@ export function findNearestAnchor(
   elements: DiagramElement[],
   excludeIds: Set<string>,
   maxDistance = 26
-): { elementId: string; side: AnchorSide; point: Point } | null {
-  const sides: AnchorSide[] = ['top', 'right', 'bottom', 'left', 'center'];
-  let best: { elementId: string; side: AnchorSide; point: Point; dist: number } | null = null;
+): { elementId: string; side: AnchorSide; position: number; point: Point } | null {
+  const sides: AnchorSide[] = ['top', 'right', 'bottom', 'left'];
+  let best: {
+    elementId: string;
+    side: AnchorSide;
+    position: number;
+    point: Point;
+    dist: number;
+  } | null = null;
 
   for (let i = elements.length - 1; i >= 0; i--) {
     const el = elements[i];
     if (el.hidden || el.kind === 'connector' || el.kind === 'pen' || excludeIds.has(el.id)) {
       continue;
     }
+    const cx = el.x + el.width / 2;
+    const cy = el.y + el.height / 2;
+    const localPoint = rotatePoint(point.x, point.y, cx, cy, -el.rotation);
     for (const side of sides) {
-      const anchor = getAnchorPoint(el, side);
+      const position =
+        side === 'top' || side === 'bottom'
+          ? el.width > 0
+            ? Math.max(0, Math.min(1, (localPoint.x - el.x) / el.width))
+            : 0.5
+          : el.height > 0
+            ? Math.max(0, Math.min(1, (localPoint.y - el.y) / el.height))
+            : 0.5;
+      const anchor = getAnchorPoint(el, side, position);
       const dist = Math.hypot(point.x - anchor.x, point.y - anchor.y);
       if (dist <= maxDistance && (!best || dist < best.dist)) {
-        best = { elementId: el.id, side, point: anchor, dist };
+        best = { elementId: el.id, side, position, point: anchor, dist };
       }
     }
   }
   if (!best) return null;
-  return { elementId: best.elementId, side: best.side, point: best.point };
+  return {
+    elementId: best.elementId,
+    side: best.side,
+    position: best.position,
+    point: best.point,
+  };
 }
 
 export function getConnectorEndpoints(
@@ -141,14 +164,14 @@ export function getConnectorEndpoints(
   if (conn.startBinding) {
     const target = elementsMap.get(conn.startBinding.elementId);
     if (target) {
-      start = getAnchorPoint(target, conn.startBinding.side);
+      start = getAnchorPoint(target, conn.startBinding.side, conn.startBinding.position);
       startSide = conn.startBinding.side;
     }
   }
   if (conn.endBinding) {
     const target = elementsMap.get(conn.endBinding.elementId);
     if (target) {
-      end = getAnchorPoint(target, conn.endBinding.side);
+      end = getAnchorPoint(target, conn.endBinding.side, conn.endBinding.position);
       endSide = conn.endBinding.side;
     }
   }

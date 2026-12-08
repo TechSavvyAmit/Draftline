@@ -114,6 +114,7 @@ export interface TextStyle {
 export interface ConnectorBinding {
   elementId: string;
   side: AnchorSide;
+  position?: number;
 }
 
 export interface Point {

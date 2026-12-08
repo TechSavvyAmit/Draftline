@@ -12,7 +12,7 @@ import {
   ViewportState,
 } from '../types/diagram';
 import {
-  cloneElement,
+  cloneElements,
   createDefaultContainerStyle,
   createDefaultTextStyle,
   createShapeElement,
@@ -99,11 +99,11 @@ interface StudioContextValue {
   redo: () => void;
   // Board mutations
   switchBoard: (id: string) => void;
-  createBoard: (name?: string, elements?: DiagramElement[]) => string;
+  createBoard: (name?: string, elements?: DiagramElement[], viewport?: ViewportState) => string;
   renameBoard: (id: string, name: string) => void;
   deleteBoard: (id: string) => void;
   clearActiveBoard: () => void;
-  loadElementsIntoActiveBoard: (elements: DiagramElement[], replace?: boolean) => void;
+  loadElementsIntoActiveBoard: (elements: DiagramElement[], replace?: boolean, boardName?: string) => void;
   // Element mutations (strictly isolated!)
   commitElements: (updater: (prev: DiagramElement[]) => DiagramElement[], recordHistory?: boolean) => void;
   updateSelectedContainerStyle: (patch: Partial<ContainerStyle>) => void;
@@ -181,6 +181,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
   const [, forceHistoryTick] = useState(0);
   const clipboardRef = useRef<DiagramElement[]>([]);
+  const pasteCountRef = useRef(0);
 
   const activeBoard = useMemo(
     () => boards.find((b) => b.id === activeBoardId) || boards[0],
@@ -354,42 +355,23 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const duplicateSelected = useCallback(() => {
     if (selectedIds.size === 0) return;
-    const copies: DiagramElement[] = [];
-    const idMap = new Map<string, string>();
     const selected = activeBoard.elements.filter((e) => selectedIds.has(e.id));
-    for (const el of selected) {
-      const c = cloneElement(el, 28, 28);
-      idMap.set(el.id, c.id);
-      copies.push(c);
-    }
-    // Remap internal connector bindings among duplicated nodes
-    for (const c of copies) {
-      if (c.kind === 'connector') {
-        if (c.startBinding && idMap.has(c.startBinding.elementId)) {
-          c.startBinding = { ...c.startBinding, elementId: idMap.get(c.startBinding.elementId)! };
-        }
-        if (c.endBinding && idMap.has(c.endBinding.elementId)) {
-          c.endBinding = { ...c.endBinding, elementId: idMap.get(c.endBinding.elementId)! };
-        }
-        if (c.points) {
-          c.points = c.points.map((pt) => ({ x: pt.x + 28, y: pt.y + 28 }));
-        }
-      }
-    }
+    const copies = cloneElements(selected, 28, 28);
     commitElements((prev) => [...prev, ...copies]);
     setSelectedIds(copies.map((c) => c.id));
   }, [activeBoard.elements, commitElements, selectedIds, setSelectedIds]);
 
   const copySelected = useCallback(() => {
     if (selectedIds.size === 0) return;
-    clipboardRef.current = activeBoard.elements
-      .filter((e) => selectedIds.has(e.id))
-      .map((e) => cloneElement(e, 0, 0));
+    clipboardRef.current = cloneElements(activeBoard.elements.filter((e) => selectedIds.has(e.id)));
+    pasteCountRef.current = 0;
   }, [activeBoard.elements, selectedIds]);
 
   const pasteClipboard = useCallback(() => {
     if (clipboardRef.current.length === 0) return;
-    const pasted = clipboardRef.current.map((e) => cloneElement(e, 32, 32));
+    pasteCountRef.current += 1;
+    const offset = pasteCountRef.current * 32;
+    const pasted = cloneElements(clipboardRef.current, offset, offset);
     commitElements((prev) => [...prev, ...pasted]);
     setSelectedIds(pasted.map((p) => p.id));
   }, [commitElements, setSelectedIds]);
@@ -578,13 +560,17 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setEditingId(null);
   }, []);
 
-  const createBoard = useCallback((name?: string, elements: DiagramElement[] = []): string => {
+  const createBoard = useCallback((
+    name?: string,
+    elements: DiagramElement[] = [],
+    viewport: ViewportState = { panX: 120, panY: 80, zoom: 1 }
+  ): string => {
     const id = generateId('board');
     const newBoard: Board = {
       id,
       name: name || `Board ${boards.length + 1}`,
       elements,
-      viewport: { panX: 120, panY: 80, zoom: 1 },
+      viewport,
       boundedMode: true,
       updatedAt: Date.now(),
     };
@@ -624,15 +610,24 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [commitElements]);
 
   const loadElementsIntoActiveBoard = useCallback(
-    (elements: DiagramElement[], replace = false) => {
+    (elements: DiagramElement[], replace = false, boardName?: string) => {
       if (replace) {
         commitElements(() => elements);
       } else {
         commitElements((prev) => [...prev, ...elements]);
       }
+      if (replace && boardName?.trim()) {
+        setBoards((prev) =>
+          prev.map((board) =>
+            board.id === activeBoard.id
+              ? { ...board, name: boardName.trim(), updatedAt: Date.now() }
+              : board
+          )
+        );
+      }
       setSelectedIds(elements.map((e) => e.id));
     },
-    [commitElements, setSelectedIds]
+    [activeBoard.id, commitElements, setSelectedIds]
   );
 
   const setViewport = useCallback(

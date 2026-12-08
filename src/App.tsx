@@ -91,11 +91,8 @@ const StudioShell: React.FC = () => {
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
         copySelected();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
-        pasteClipboard();
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g') {
@@ -136,39 +133,50 @@ const StudioShell: React.FC = () => {
     };
 
     const onPaste = (e: ClipboardEvent) => {
-      if (editingId) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        editingId ||
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        target?.isContentEditable
+      ) return;
       const items = e.clipboardData?.items;
-      if (!items) return;
-      for (const item of Array.from(items)) {
-        if (item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (!file) continue;
-          const reader = new FileReader();
-          reader.onload = () => {
-            const dataUrl = String(reader.result || '');
-            const img = new Image();
-            img.onload = () => {
-              const scale = Math.min(1, 320 / Math.max(img.width, img.height));
-              const w = Math.max(80, Math.round(img.width * scale));
-              const h = Math.max(80, Math.round(img.height * scale));
-              const vp = activeBoard.viewport;
-              const cx = (-vp.panX + window.innerWidth / 2) / vp.zoom - w / 2;
-              const cy = (-vp.panY + window.innerHeight / 2) / vp.zoom - h / 2;
-              const el = createShapeElement('image', cx, cy, {
-                width: w,
-                height: h,
-                label: '',
-                name: 'Pasted Image',
-              });
-              el.imageDataUrl = dataUrl;
-              commitElements((prev) => [...prev, el]);
-              setSelectedIds([el.id]);
-            };
-            img.src = dataUrl;
-          };
-          reader.readAsDataURL(file);
-        }
+      const imageItem = items && Array.from(items).find((item) => item.type.startsWith('image/'));
+      const file = imageItem?.getAsFile();
+      e.preventDefault();
+      if (!file) {
+        pasteClipboard();
+        return;
       }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, 320 / Math.max(img.width, img.height));
+          const w = Math.max(80, Math.round(img.width * scale));
+          const h = Math.max(80, Math.round(img.height * scale));
+          const vp = activeBoard.viewport;
+          const canvasRect = document.querySelector('canvas')?.getBoundingClientRect();
+          const canvasX = canvasRect ? canvasRect.width / 2 : window.innerWidth / 2;
+          const canvasY = canvasRect ? canvasRect.height / 2 : window.innerHeight / 2;
+          const cx = (canvasX - vp.panX) / vp.zoom - w / 2;
+          const cy = (canvasY - vp.panY) / vp.zoom - h / 2;
+          const el = createShapeElement('image', cx, cy, {
+            width: w,
+            height: h,
+            label: '',
+            name: 'Pasted Image',
+          });
+          el.imageDataUrl = dataUrl;
+          commitElements((prev) => [...prev, el]);
+          setSelectedIds([el.id]);
+        };
+        img.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
     };
 
     window.addEventListener('keydown', onKeyDown);

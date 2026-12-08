@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📐 Draftline
+# 📐 Drafltine
 
 **An interactive, high-craft digital whiteboard and architectural diagramming studio built for visual thinking, system design, and structured data modeling.**
 
@@ -23,8 +23,8 @@
 
 > Inspired by Excalidraw—redesigned as a focused **Drafting Studio** with isolated per-shape rich text styling, structured ER schema cards, and smart content-aware navigation.
 
-<!-- Drag and drop a screenshot of Draftline Studio here or commit docs/preview.png and uncomment below -->
-<!-- <img src="./docs/preview.png" alt="Draftline Studio Preview" width="100%" /> -->
+<!-- Drag and drop a screenshot of Drafltine here or commit docs/preview.png and uncomment below -->
+<!-- <img src="./docs/preview.png" alt="Drafltine Preview" width="100%" /> -->
 
 </div>
 

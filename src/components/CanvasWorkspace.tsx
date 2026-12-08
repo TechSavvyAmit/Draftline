@@ -10,7 +10,7 @@ import {
   SpacingIndicator,
 } from '../types/diagram';
 import {
-  cloneElement,
+  cloneElements,
   createDefaultContainerStyle,
   createDefaultTextStyle,
   createShapeElement,
@@ -394,7 +394,12 @@ export const CanvasWorkspace: React.FC = () => {
 
     // Connector tools (Arrow / Line)
     if (tool === 'arrow' || tool === 'line') {
-      const snap = findNearestAnchor(worldPt, activeBoard.elements, new Set());
+      const snap = findNearestAnchor(
+        worldPt,
+        activeBoard.elements,
+        new Set(),
+        26 / activeBoard.viewport.zoom
+      );
       const startPt = snap ? snap.point : worldPt;
       const id = generateId('conn');
       const conn: DiagramElement = {
@@ -421,7 +426,9 @@ export const CanvasWorkspace: React.FC = () => {
         routing: 'curved',
         startArrow: 'none',
         endArrow: tool === 'arrow' ? 'arrow' : 'none',
-        startBinding: snap ? { elementId: snap.elementId, side: snap.side } : null,
+        startBinding: snap
+          ? { elementId: snap.elementId, side: snap.side, position: snap.position }
+          : null,
         endBinding: null,
         animateFlow: false,
       };
@@ -517,12 +524,9 @@ export const CanvasWorkspace: React.FC = () => {
 
       // Alt+Drag duplicate
       if (e.altKey) {
-        const copies: DiagramElement[] = [];
-        for (const el of activeBoard.elements) {
-          if (nextSelected.has(el.id) && !el.locked) {
-            copies.push(cloneElement(el, 0, 0));
-          }
-        }
+        const copies = cloneElements(
+          activeBoard.elements.filter((el) => nextSelected.has(el.id) && !el.locked)
+        );
         if (copies.length > 0) {
           commitElements((prev) => [...prev, ...copies], true);
           nextSelected = new Set(copies.map((c) => c.id));
@@ -577,7 +581,12 @@ export const CanvasWorkspace: React.FC = () => {
     if (state.type === 'none') {
       const elementsMap = new Map(activeBoard.elements.map((el) => [el.id, el]));
       if (tool === 'arrow' || tool === 'line') {
-        snapAnchorRef.current = findNearestAnchor(worldPt, activeBoard.elements, new Set());
+        snapAnchorRef.current = findNearestAnchor(
+          worldPt,
+          activeBoard.elements,
+          new Set(),
+          26 / activeBoard.viewport.zoom
+        );
       } else {
         snapAnchorRef.current = null;
       }
@@ -643,7 +652,12 @@ export const CanvasWorkspace: React.FC = () => {
     }
 
     if (state.type === 'create_connector' || state.type === 'drag_connector_end') {
-      const snap = findNearestAnchor(worldPt, activeBoard.elements, new Set([state.elementId]));
+      const snap = findNearestAnchor(
+        worldPt,
+        activeBoard.elements,
+        new Set([state.elementId]),
+        26 / activeBoard.viewport.zoom
+      );
       snapAnchorRef.current = snap;
       const pt = snap ? snap.point : worldPt;
       const endTarget = state.type === 'create_connector' ? 'end' : state.end;
@@ -657,14 +671,18 @@ export const CanvasWorkspace: React.FC = () => {
               return {
                 ...item,
                 points: pts,
-                startBinding: snap ? { elementId: snap.elementId, side: snap.side } : null,
+                startBinding: snap
+                  ? { elementId: snap.elementId, side: snap.side, position: snap.position }
+                  : null,
               };
             }
             pts[pts.length - 1] = pt;
             return {
               ...item,
               points: pts,
-              endBinding: snap ? { elementId: snap.elementId, side: snap.side } : null,
+              endBinding: snap
+                ? { elementId: snap.elementId, side: snap.side, position: snap.position }
+                : null,
             };
           }),
         false
@@ -998,7 +1016,7 @@ export const CanvasWorkspace: React.FC = () => {
       <canvas
         ref={canvasRef}
         data-testid="studio-canvas"
-        aria-label="Draftline Studio diagram canvas"
+        aria-label="Drafltine diagram canvas"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

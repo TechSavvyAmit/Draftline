@@ -69,6 +69,39 @@ export function cloneElement(el: DiagramElement, offsetX = 0, offsetY = 0): Diag
   };
 }
 
+export function cloneElements(
+  elements: DiagramElement[],
+  offsetX = 0,
+  offsetY = 0
+): DiagramElement[] {
+  const copies = elements.map((el) => cloneElement(el, offsetX, offsetY));
+  const idMap = new Map(elements.map((el, index) => [el.id, copies[index].id]));
+  const selectedIds = new Set(idMap.keys());
+
+  return elements.map((el, index) => {
+    const copy = copies[index];
+    copy.groupId = undefined;
+
+    if (el.kind === 'connector') {
+      copy.points = el.points?.map((point) => ({
+        ...point,
+        x: point.x + offsetX,
+        y: point.y + offsetY,
+      }));
+      copy.startBinding =
+        el.startBinding && selectedIds.has(el.startBinding.elementId)
+          ? { ...el.startBinding, elementId: idMap.get(el.startBinding.elementId)! }
+          : null;
+      copy.endBinding =
+        el.endBinding && selectedIds.has(el.endBinding.elementId)
+          ? { ...el.endBinding, elementId: idMap.get(el.endBinding.elementId)! }
+          : null;
+    }
+
+    return copy;
+  });
+}
+
 export function getDefaultLabelForKind(kind: ShapeKind): string {
   switch (kind) {
     case 'frame':

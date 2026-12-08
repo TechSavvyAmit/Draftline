@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Command,
   Download,
   FileCode2,
+  FileUp,
   LayoutTemplate,
   Moon,
   Plus,
@@ -12,6 +13,8 @@ import {
   X,
 } from 'lucide-react';
 import { useStudio } from '../store/useStudioStore';
+import { getCombinedBounds, fitBoundsToViewport } from '../utils/geometry';
+import { parseImportedJson } from '../utils/exporters';
 
 export const TopHeader: React.FC = () => {
   const {
@@ -35,6 +38,33 @@ export const TopHeader: React.FC = () => {
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [openError, setOpenError] = useState<string | null>(null);
+  const openFileRef = useRef<HTMLInputElement>(null);
+
+  const handleOpenFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setOpenError(null);
+    const reader = new FileReader();
+    reader.onerror = () => setOpenError('Could not read the selected file.');
+    reader.onload = () => {
+      try {
+        const parsed = parseImportedJson(String(reader.result || ''));
+        const fallbackName =
+          file.name.replace(/(?:\.(?:draftline|drafltine))?\.json$/i, '').trim() || 'Imported Diagram';
+        const bounds = getCombinedBounds(parsed.elements);
+        const viewport = bounds
+          ? fitBoundsToViewport(bounds, window.innerWidth, window.innerHeight, 96)
+          : undefined;
+        createBoard(parsed.boardName || fallbackName, parsed.elements, viewport);
+      } catch (error) {
+        setOpenError(error instanceof Error ? error.message : 'Failed to open diagram file.');
+      }
+    };
+    reader.readAsText(file);
+  };
 
   const startRename = (id: string, currentName: string) => {
     setRenamingId(id);
@@ -59,7 +89,7 @@ export const TopHeader: React.FC = () => {
             <path d="M11 6.5H16.5C17.3 6.5 18 7.2 18 8V13" stroke="#D97706" strokeWidth="2" strokeLinecap="round" />
           </svg>
           <span className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap dark:text-slate-100">
-            Draftline
+            Drafltine
           </span>
         </div>
 
@@ -178,6 +208,23 @@ export const TopHeader: React.FC = () => {
       <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
+          onClick={() => openFileRef.current?.click()}
+          className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-600/50 hover:text-teal-800 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:text-teal-300"
+          title="Open a saved Drafltine JSON diagram as a new board"
+        >
+          <FileUp className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />
+          <span>Open</span>
+        </button>
+        <input
+          ref={openFileRef}
+          type="file"
+          accept=".json,application/json"
+          onChange={handleOpenFile}
+          className="hidden"
+        />
+
+        <button
+          type="button"
           onClick={() => setTemplatesOpen(true)}
           className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-teal-600/50 hover:text-teal-800 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:text-teal-300"
         >
@@ -234,6 +281,14 @@ export const TopHeader: React.FC = () => {
           <span>Export</span>
         </button>
       </div>
+      {openError && (
+        <p
+          role="alert"
+          className="absolute top-full right-4 z-50 mt-1 max-w-sm rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-700 shadow-lg dark:border-rose-900 dark:bg-slate-900 dark:text-rose-300"
+        >
+          {openError}
+        </p>
+      )}
     </header>
   );
 };
